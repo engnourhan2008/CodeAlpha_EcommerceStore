@@ -24,7 +24,6 @@ app.use('/api/orders', ordersRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 
-
 // Protected Route - Get Current User
 app.get('/api/auth/me', verifyToken, (req, res) => {
   db.query(
@@ -51,41 +50,7 @@ app.get('/api/auth/me', verifyToken, (req, res) => {
   );
 });
 
-
-// Debug: Registered Routes
-console.log(
-  'Registered Products Routes:',
-  productsRoutes.stack.map((route) => ({
-    path: route.route.path,
-    methods: Object.keys(route.route.methods),
-  }))
-);
-
-console.log(
-  'Registered Orders Routes:',
-  ordersRoutes.stack.map((route) => ({
-    path: route.route.path,
-    methods: Object.keys(route.route.methods),
-  }))
-);
-
-console.log(
-  'Registered Auth Routes:',
-  authRoutes.stack.map((route) => ({
-    path: route.route.path,
-    methods: Object.keys(route.route.methods),
-  }))
-);
-
-console.log(
-  'Registered Wishlist Routes:',
-  wishlistRoutes.stack.map((route) => ({
-    path: route.route.path,
-    methods: Object.keys(route.route.methods),
-  }))
-);
-
-// Test API Route
+// API Test
 app.get('/', (req, res) => {
   res.json({
     message: 'Welcome to LUXORA API!',
@@ -93,7 +58,7 @@ app.get('/', (req, res) => {
   });
 });
 
-// Test Database Route
+// Database Test
 app.get('/api/db-test', (req, res) => {
   db.query('SELECT 1 AS result', (err, results) => {
     if (err) {
@@ -110,9 +75,14 @@ app.get('/api/db-test', (req, res) => {
   });
 });
 
-// Start Server
-const PORT = process.env.PORT || 5000;
+// Export Express app for Vercel
+module.exports = app;
 
-app.listen(PORT, () => {
-  console.log(`LUXORA Server is running on http://localhost:${PORT}`);
-});
+// Run locally only
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+
+  app.listen(PORT, () => {
+    console.log(`LUXORA Server is running on port ${PORT}`);
+  });
+}
