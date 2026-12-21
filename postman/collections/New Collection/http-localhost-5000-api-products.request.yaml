@@ -1,0 +1,19 @@
+$kind: http-request
+name: http://localhost:5000/api/products
+description: ""
+url: http://localhost:5000/api/products
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"name\": \"Test Product\",\r
+
+    \  \"category\": \"Women\",\r
+
+    \  \"price\": 500,\r
+
+    \  \"stock\": 10\r
+
+    }"
+order: 1000

@@ -1,0 +1,10 @@
+$kind: http-request
+name: http://localhost:5000/api/orders/my-orders
+description: ""
+url: http://localhost:5000/api/orders/my-orders
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_0j4y}}"
+order: 2000

@@ -1,0 +1,165 @@
+.checkout-page {
+  min-height: 70vh;
+  padding: 70px 0;
+  background: var(--cream);
+}
+
+.checkout-header {
+  text-align: center;
+  margin-bottom: 50px;
+}
+
+.checkout-header span {
+  color: var(--gold);
+  font-size: 12px;
+  letter-spacing: 3px;
+  font-weight: 600;
+}
+
+.checkout-header h1 {
+  font-size: 48px;
+  margin: 15px 0;
+  color: var(--charcoal);
+}
+
+.checkout-header p {
+  color: #777;
+  font-size: 15px;
+}
+
+@media (max-width: 576px) {
+  .checkout-header h1 {
+    font-size: 36px;
+  }
+}
+
+.checkout-form,
+.checkout-summary {
+  max-width: 750px;
+  margin: 25px auto;
+  padding: 30px;
+  background: var(--white);
+  border: 1px solid #eee8df;
+}
+
+.checkout-form h2,
+.checkout-summary h2 {
+  font-size: 24px;
+  margin-bottom: 25px;
+  color: var(--charcoal);
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.form-group label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.form-group input,
+.form-group textarea {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #ddd;
+  outline: none;
+  background: #fff;
+}
+
+.form-group input:focus,
+.form-group textarea:focus {
+  border-color: var(--gold);
+}
+
+.payment-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.payment-option label {
+  cursor: pointer;
+}
+
+.checkout-summary p {
+  color: #777;
+  margin-bottom: 25px;
+}
+
+.place-order-btn {
+  width: 100%;
+  padding: 15px;
+  background: var(--charcoal);
+  color: white;
+  border: none;
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.place-order-btn:hover {
+  background: var(--gold);
+}
+
+@media (max-width: 576px) {
+  .checkout-form,
+  .checkout-summary {
+    padding: 20px;
+  }
+}
+.checkout-item {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 15px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.checkout-item img {
+  width: 90px;
+  height: 100px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border-radius: 4px;
+}
+
+.checkout-item h4 {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+
+.checkout-item p {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 576px) {
+  .checkout-item {
+    gap: 12px;
+  }
+
+  .checkout-item img {
+    width: 75px;
+    height: 85px;
+  }
+
+  .checkout-item h4 {
+    font-size: 14px;
+  }
+}
+
+.order-success-message {
+  max-width: 750px;
+  margin: 0 auto 25px;
+  padding: 18px 20px;
+  background: #edf7ed;
+  border: 1px solid #b7dfb9;
+  color: #286b2b;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 4px;
+}

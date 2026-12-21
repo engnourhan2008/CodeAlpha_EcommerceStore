@@ -1,0 +1,139 @@
+
+.admin-dashboard {
+  min-height: 100vh;
+  background: #f8f6f1;
+  color: #292720;
+}
+
+.admin-content {
+  width: 100%;
+  max-width: 1400px;
+  margin: auto;
+  padding: 50px 40px;
+}
+
+.admin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 40px;
+}
+
+.admin-subtitle {
+  color: #b49a68;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  margin-bottom: 12px;
+}
+
+.admin-header h1 {
+  font-family: Georgia, serif;
+  font-size: 38px;
+  margin-bottom: 10px;
+}
+
+.admin-header p:last-child {
+  color: #888477;
+  margin-bottom: 0;
+}
+
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+  margin-bottom: 35px;
+}
+
+.admin-stat-card {
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid #eee9df;
+  border-radius: 12px;
+  padding: 28px;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.admin-stat-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.06);
+}
+
+.admin-stat-card span {
+  color: #898477;
+  font-size: 14px;
+}
+
+.admin-stat-card h2 {
+  font-family: Georgia, serif;
+  font-size: 32px;
+  margin-top: 18px;
+  margin-bottom: 0;
+  color: #b49a68;
+}
+
+.admin-welcome-card {
+  background: #292720;
+  color: #fff;
+  padding: 45px;
+  border-radius: 14px;
+}
+
+.admin-welcome-card h2 {
+  font-family: Georgia, serif;
+  color: #d5bd8b;
+  margin-bottom: 15px;
+}
+
+.admin-welcome-card p {
+  color: #d0cdc5;
+  margin: 0;
+  line-height: 1.8;
+}
+
+@media (max-width: 992px) {
+  .admin-content {
+    padding: 40px 25px;
+  }
+
+  .admin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 576px) {
+  .admin-content {
+    padding: 30px 18px;
+  }
+
+  .admin-header {
+    margin-bottom: 28px;
+  }
+
+  .admin-header h1 {
+    font-size: 29px;
+  }
+
+  .admin-stats {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+
+  .admin-stat-card {
+    padding: 23px;
+  }
+
+  .admin-welcome-card {
+    padding: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-stat-card {
+    transition: none;
+  }
+
+  .admin-stat-card:hover {
+    transform: none;
+  }
+}

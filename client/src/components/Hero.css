@@ -1,0 +1,165 @@
+
+.hero-section {
+  background: var(--cream);
+  padding: 65px 0;
+  overflow: hidden;
+}
+
+.hero-content {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 55px;
+  min-height: 540px;
+}
+
+.hero-text {
+  padding: 25px 0;
+}
+
+.hero-label {
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+
+.hero-text h1 {
+  font-size: clamp(45px, 5vw, 70px);
+  line-height: 1.12;
+  font-weight: 500;
+  margin: 25px 0;
+  color: var(--charcoal);
+}
+
+.hero-text h1 span {
+  color: var(--gold);
+  font-style: italic;
+}
+
+.hero-text p {
+  color: #77716a;
+  font-size: 15px;
+  line-height: 1.9;
+  max-width: 440px;
+  margin-bottom: 30px;
+}
+
+.hero-buttons {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+  flex-wrap: wrap;
+}
+
+.hero-primary-btn {
+  background: var(--charcoal);
+  color: white;
+  padding: 15px 23px;
+  display: inline-flex;
+  align-items: center;
+  gap: 15px;
+  font-size: 13px;
+  transition: 0.3s;
+}
+
+.hero-primary-btn:hover {
+  background: var(--gold);
+  color: white;
+}
+
+.hero-secondary-btn {
+  font-size: 13px;
+  border-bottom: 1px solid var(--gold);
+  padding-bottom: 5px;
+}
+
+.hero-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 65px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #888;
+}
+
+.hero-note span {
+  width: 30px;
+  height: 1px;
+  background: var(--gold);
+}
+
+.hero-visual {
+  position: relative;
+  height: 540px;
+  overflow: hidden;
+  background: #e8dfd2;
+}
+
+.hero-visual img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hero-image-tag {
+  position: absolute;
+  bottom: 25px;
+  left: 25px;
+  background: rgba(255, 255, 255, 0.94);
+  padding: 18px 25px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.hero-image-tag span {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: #888;
+}
+
+.hero-image-tag strong {
+  font-family: 'Playfair Display', serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+@media (max-width: 768px) {
+  .hero-section {
+    padding: 35px 0;
+  }
+
+  .hero-content {
+    grid-template-columns: 1fr;
+    gap: 35px;
+  }
+
+  .hero-text {
+    padding: 10px 0;
+  }
+
+  .hero-text h1 {
+    font-size: 48px;
+  }
+
+  .hero-note {
+    margin-top: 35px;
+  }
+
+  .hero-visual {
+    height: 390px;
+  }
+}
+
+@media (max-width: 400px) {
+  .hero-text h1 {
+    font-size: 40px;
+  }
+
+  .hero-buttons {
+    gap: 15px;
+  }
+}

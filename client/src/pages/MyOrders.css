@@ -1,0 +1,44 @@
+
+.my-orders-page {
+  min-height: 60vh;
+}
+
+.my-orders-page h1 {
+  color: #292929;
+  letter-spacing: -1px;
+}
+
+.orders-list {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.orders-list .card {
+  border-radius: 12px;
+  background-color: #fff;
+}
+
+.orders-list .badge {
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.orders-list hr {
+  border-color: #eee;
+  opacity: 1;
+}
+
+.orders-list .card-body {
+  color: #333;
+}
+
+@media (max-width: 576px) {
+  .my-orders-page {
+    padding-top: 30px !important;
+  }
+
+  .orders-list .card-body {
+    padding: 20px !important;
+  }
+}
