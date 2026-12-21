@@ -92,3 +92,6 @@ desktop.ini
 .postman/
 postman/environments/
 postman/globals/
+
+# Allow database schema
+!database/schema.sql
