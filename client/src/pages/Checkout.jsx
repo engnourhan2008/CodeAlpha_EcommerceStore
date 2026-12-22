@@ -1,6 +1,6 @@
 
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -8,7 +8,10 @@ import Footer from '../components/Footer';
 import { useCart } from '../context/useCart';
 import { useAuth } from '../context/useAuth';
 
-import { createOrder } from '../services/productService';
+import {
+  createOrder,
+  getOrderStatus,
+} from '../services/productService';
 
 import './Checkout.css';
 
@@ -17,6 +20,14 @@ function Checkout() {
   const { user } = useAuth();
 
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Keep the latest clearCart function without restarting payment checks.
+  const clearCartRef = useRef(clearCart);
+
+  useEffect(() => {
+    clearCartRef.current = clearCart;
+  }, [clearCart]);
 
   const [formData, setFormData] = useState({
     fullName: '',
@@ -30,6 +41,95 @@ function Checkout() {
   const [messageType, setMessageType] = useState('success');
   const [loading, setLoading] = useState(false);
   const [orderPlaced, setOrderPlaced] = useState(false);
+
+  // Check Paymob payment after returning to Checkout.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const orderId = params.get('orderId');
+
+    if (!orderId || !user?.id) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const checkPayment = async () => {
+      setLoading(true);
+      setOrderMessage('Verifying your payment, please wait...');
+      setMessageType('success');
+
+      try {
+        // Retry while waiting for the Paymob webhook.
+        for (let attempt = 0; attempt < 15; attempt++) {
+          if (cancelled) return;
+
+          try {
+            const response = await getOrderStatus(orderId);
+
+            const paymentStatus = String(
+              response?.order?.paymentStatus || ''
+            ).toLowerCase();
+
+            if (paymentStatus === 'paid') {
+              if (cancelled) return;
+
+              clearCartRef.current();
+
+              setOrderPlaced(true);
+              setMessageType('success');
+              setOrderMessage(
+                `Payment successful! Order ID: ${orderId}. Your cart has been cleared.`
+              );
+
+              navigate('/checkout', { replace: true });
+              return;
+            }
+
+            if (
+              ['failed', 'cancelled', 'canceled'].includes(paymentStatus)
+            ) {
+              if (cancelled) return;
+
+              setMessageType('error');
+              setOrderMessage(
+                'Payment was not completed. Your cart is still محفوظ. You can try again.'
+              );
+
+              return;
+            }
+          } catch (error) {
+            console.error(
+              'Payment status check attempt failed:',
+              error
+            );
+          }
+
+          if (attempt < 14) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, 2000)
+            );
+          }
+        }
+
+        if (!cancelled) {
+          setMessageType('error');
+          setOrderMessage(
+            'Your payment is still being confirmed. Please check My Orders before trying again. Your cart has been kept.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    checkPayment();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [location.search, user?.id, navigate]);
 
   const formatPrice = (price) =>
     Number(price || 0).toLocaleString('en-US');
@@ -66,7 +166,9 @@ function Checkout() {
 
     if (!phoneRegex.test(formData.phone.trim())) {
       setMessageType('error');
-      setOrderMessage('Please enter a valid Egyptian phone number.');
+      setOrderMessage(
+        'Please enter a valid Egyptian phone number.'
+      );
       return;
     }
 
@@ -107,7 +209,7 @@ function Checkout() {
 
       const response = await createOrder(orderData);
 
-      // Card Payment
+      // Card Payment.
       if (formData.payment === 'card') {
         if (!response.checkoutUrl || !response.orderId) {
           throw new Error(
@@ -115,15 +217,15 @@ function Checkout() {
           );
         }
 
-        // Keep the cart until the backend confirms successful payment.
+        // Keep the cart until Paymob confirms successful payment.
         window.location.assign(response.checkoutUrl);
         return;
       }
 
-      // Cash on Delivery
-      clearCart();
-      setOrderPlaced(true);
+      // Cash on Delivery.
+      clearCartRef.current();
 
+      setOrderPlaced(true);
       setMessageType('success');
       setOrderMessage(
         `Your order has been placed successfully! Order ID: ${response.orderId}`
@@ -202,7 +304,7 @@ function Checkout() {
             >
               {orderMessage}
 
-              {messageType === 'success' && (
+              {messageType === 'success' && orderPlaced && (
                 <div className="mt-3">
                   <button
                     type="button"

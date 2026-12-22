@@ -7,6 +7,32 @@ const {
 } = require('../services/paymobService');
 
 // ==========================================
+// Database Transaction Helpers
+// ==========================================
+
+function releaseAfterRollback(connection, callback) {
+  connection.rollback(() => {
+    connection.release();
+    callback();
+  });
+}
+
+function commitTransaction(connection, onSuccess, onError) {
+  connection.commit((err) => {
+    if (err) {
+      console.error('Commit Error:', err.message);
+
+      return releaseAfterRollback(connection, () => {
+        onError();
+      });
+    }
+
+    connection.release();
+    onSuccess();
+  });
+}
+
+// ==========================================
 // Create New Order
 // ==========================================
 
@@ -61,315 +87,415 @@ const createOrder = (req, res) => {
     });
   }
 
-  db.beginTransaction((err) => {
-    if (err) {
-      console.error('Transaction Error:', err.message);
-      return res.status(500).json({
-        message: 'Failed to start transaction',
+  db.getConnection((connectionError, connection) => {
+    if (connectionError) {
+      console.error(
+        'Database Connection Error:',
+        connectionError.message
+      );
+
+      return res.status(503).json({
+        message: 'Database is temporarily unavailable.',
       });
     }
 
-    let transactionActive = true;
-
-    const rollback = (status, message) => {
-      if (!transactionActive) return;
-
-      transactionActive = false;
-
-      db.rollback(() => {
-        return res.status(status).json({ message });
-      });
-    };
-
-    const productSql = `
-      SELECT id, name, price, stock
-      FROM products
-      WHERE id IN (?)
-      FOR UPDATE
-    `;
-
-    db.query(productSql, [productIds], (err, products) => {
-      if (err) {
-        console.error('Product Check Error:', err.message);
-        return rollback(500, 'Failed to check products');
-      }
-
-      if (products.length !== productIds.length) {
-        return rollback(
-          404,
-          'One or more products were not found'
+    connection.beginTransaction((transactionError) => {
+      if (transactionError) {
+        console.error(
+          'Transaction Error:',
+          transactionError.message
         );
+
+        connection.release();
+
+        return res.status(500).json({
+          message: 'Failed to start transaction',
+        });
       }
 
-      const productMap = new Map(
-        products.map((product) => [
-          Number(product.id),
-          product,
-        ])
-      );
+      let transactionActive = true;
 
-      for (const item of items) {
-        const product = productMap.get(Number(item.id));
+      const rollback = (status, message) => {
+        if (!transactionActive) return;
 
-        if (
-          !product ||
-          Number(product.stock) < Number(item.quantity)
-        ) {
-          return rollback(
-            400,
-            `Not enough stock for ${product?.name || 'a product'}`
-          );
-        }
-      }
+        transactionActive = false;
 
-      const totalAmount = items.reduce((total, item) => {
-        const product = productMap.get(Number(item.id));
+        releaseAfterRollback(connection, () => {
+          res.status(status).json({ message });
+        });
+      };
 
-        return (
-          total +
-          Number(product.price) * Number(item.quantity)
-        );
-      }, 0);
-
-      const paymentStatus =
-        payment === 'cash' ? 'not_required' : 'pending';
-
-      const orderSql = `
-        INSERT INTO orders
-        (
-          user_id,
-          full_name,
-          phone,
-          city,
-          address,
-          total_amount,
-          payment_method,
-          payment_status
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      const productSql = `
+        SELECT id, name, price, stock
+        FROM products
+        WHERE id IN (?)
+        FOR UPDATE
       `;
 
-      db.query(
-        orderSql,
-        [
-          userId,
-          fullName,
-          phone,
-          city,
-          address,
-          totalAmount,
-          payment,
-          paymentStatus,
-        ],
-        (err, result) => {
+      connection.query(
+        productSql,
+        [productIds],
+        (err, products) => {
           if (err) {
-            console.error('Create Order Error:', err.message);
-            return rollback(500, 'Failed to create order');
+            console.error(
+              'Product Check Error:',
+              err.message
+            );
+
+            return rollback(
+              500,
+              'Failed to check products'
+            );
           }
 
-          const orderId = result.insertId;
+          if (products.length !== productIds.length) {
+            return rollback(
+              404,
+              'One or more products were not found'
+            );
+          }
 
-          const orderItems = items.map((item) => {
-            const product = productMap.get(Number(item.id));
+          const productMap = new Map(
+            products.map((product) => [
+              Number(product.id),
+              product,
+            ])
+          );
 
-            return [
-              orderId,
-              product.id,
-              product.name,
-              Number(item.quantity),
-              product.price,
-            ];
-          });
+          for (const item of items) {
+            const product = productMap.get(
+              Number(item.id)
+            );
 
-          const itemsSql = `
-            INSERT INTO order_items
-            (order_id, product_id, product_name, quantity, price)
-            VALUES ?
-          `;
-
-          db.query(itemsSql, [orderItems], (err) => {
-            if (err) {
-              console.error('Order Items Error:', err.message);
+            if (
+              !product ||
+              Number(product.stock) < Number(item.quantity)
+            ) {
               return rollback(
-                500,
-                'Failed to save order items'
+                400,
+                `Not enough stock for ${
+                  product?.name || 'a product'
+                }`
               );
             }
+          }
 
-            const finishOrder = () => {
-              db.commit((err) => {
-                if (err) {
-                  console.error('Commit Error:', err.message);
-                  return rollback(
-                    500,
-                    'Failed to complete order'
-                  );
-                }
+          const totalAmount = items.reduce(
+            (total, item) => {
+              const product = productMap.get(
+                Number(item.id)
+              );
 
-                transactionActive = false;
+              return (
+                total +
+                Number(product.price) *
+                  Number(item.quantity)
+              );
+            },
+            0
+          );
 
-                if (payment === 'cash') {
-                  return res.status(201).json({
-                    message: 'Order placed successfully',
-                    orderId,
-                    userId,
-                    totalAmount,
-                    paymentStatus: 'not_required',
-                  });
-                }
+          const paymentStatus =
+            payment === 'cash'
+              ? 'not_required'
+              : 'pending';
 
-                const [firstName, ...lastNameParts] =
-                  fullName.trim().split(/\s+/);
+          const orderSql = `
+            INSERT INTO orders
+            (
+              user_id,
+              full_name,
+              phone,
+              city,
+              address,
+              total_amount,
+              payment_method,
+              payment_status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `;
 
-                const billingData = {
-                  apartment: 'NA',
-                  email: req.user.email || 'customer@example.com',
-                  floor: 'NA',
-                  first_name: firstName,
-                  last_name:
-                    lastNameParts.join(' ') || firstName,
-                  street: address,
-                  building: 'NA',
-                  phone_number: phone,
-                  shipping_method: 'PKG',
-                  postal_code: '00000',
-                  city,
-                  country: 'EG',
-                  state: city,
-                };
+          connection.query(
+            orderSql,
+            [
+              userId,
+              fullName,
+              phone,
+              city,
+              address,
+              totalAmount,
+              payment,
+              paymentStatus,
+            ],
+            (err, result) => {
+              if (err) {
+                console.error(
+                  'Create Order Error:',
+                  err.message
+                );
 
-                createPaymobIntention({
-                  amount: Math.round(totalAmount * 100),
-                  billingData,
+                return rollback(
+                  500,
+                  'Failed to create order'
+                );
+              }
+
+              const orderId = result.insertId;
+
+              const orderItems = items.map((item) => {
+                const product = productMap.get(
+                  Number(item.id)
+                );
+
+                return [
                   orderId,
-                })
-                  .then(({ checkoutUrl, paymobOrderId }) => {
-                    if (!/^\d+$/.test(String(paymobOrderId))) {
-                      throw new Error(
-                        'Invalid Paymob order ID.'
-                      );
-                    }
+                  product.id,
+                  product.name,
+                  Number(item.quantity),
+                  product.price,
+                ];
+              });
 
-                    db.query(
-                      `UPDATE orders
-                       SET paymob_order_id = ?
-                       WHERE id = ?
-                       AND user_id = ?
-                       AND payment_status = 'pending'`,
-                      [
-                        String(paymobOrderId),
-                        orderId,
-                        userId,
-                      ],
-                      (updateError, updateResult) => {
-                        if (
-                          updateError ||
-                          updateResult.affectedRows !== 1
-                        ) {
-                          console.error(
-                            'Paymob Order ID Save Error:',
-                            updateError?.message ||
-                              'Order was not updated.'
-                          );
+              const itemsSql = `
+                INSERT INTO order_items
+                (
+                  order_id,
+                  product_id,
+                  product_name,
+                  quantity,
+                  price
+                )
+                VALUES ?
+              `;
 
-                          return res.status(500).json({
+              connection.query(
+                itemsSql,
+                [orderItems],
+                (err) => {
+                  if (err) {
+                    console.error(
+                      'Order Items Error:',
+                      err.message
+                    );
+
+                    return rollback(
+                      500,
+                      'Failed to save order items'
+                    );
+                  }
+
+                  const finishOrder = () => {
+                    transactionActive = false;
+
+                    commitTransaction(
+                      connection,
+                      () => {
+                        if (payment === 'cash') {
+                          return res.status(201).json({
                             message:
-                              'Could not save payment information.',
+                              'Order placed successfully',
                             orderId,
+                            userId,
+                            totalAmount,
+                            paymentStatus: 'not_required',
                           });
                         }
 
-                        return res.status(201).json({
-                          message: 'Payment session created',
+                        createCardPayment({
+                          req,
+                          res,
                           orderId,
                           userId,
+                          fullName,
+                          phone,
+                          city,
+                          address,
                           totalAmount,
-                          paymentStatus: 'pending',
-                          checkoutUrl,
                         });
-                      }
-                    );
-                  })
-                  .catch((error) => {
-                    console.error(
-                      'Paymob Session Error:',
-                      error.message
-                    );
-
-                    db.query(
-                      `UPDATE orders
-                       SET payment_status = 'failed'
-                       WHERE id = ?
-                       AND user_id = ?
-                       AND payment_status = 'pending'`,
-                      [orderId, userId],
+                      },
                       () => {
-                        return res.status(502).json({
+                        res.status(500).json({
                           message:
-                            'Order created, but payment session could not be created.',
-                          orderId,
+                            'Failed to complete order',
                         });
                       }
                     );
-                  });
-              });
-            };
+                  };
 
-            if (payment === 'card') {
-              return finishOrder();
-            }
-
-            let index = 0;
-
-            const updateNextProduct = () => {
-              if (index >= items.length) {
-                return finishOrder();
-              }
-
-              const item = items[index];
-
-              const updateSql = `
-                UPDATE products
-                SET stock = stock - ?
-                WHERE id = ? AND stock >= ?
-              `;
-
-              db.query(
-                updateSql,
-                [
-                  Number(item.quantity),
-                  Number(item.id),
-                  Number(item.quantity),
-                ],
-                (err, updateResult) => {
-                  if (err) {
-                    console.error('Stock Update Error:', err.message);
-                    return rollback(
-                      500,
-                      'Failed to update stock'
-                    );
+                  if (payment === 'card') {
+                    return finishOrder();
                   }
 
-                  if (updateResult.affectedRows !== 1) {
-                    return rollback(
-                      400,
-                      'Product stock is no longer available'
-                    );
-                  }
+                  let index = 0;
 
-                  index++;
+                  const updateNextProduct = () => {
+                    if (index >= items.length) {
+                      return finishOrder();
+                    }
+
+                    const item = items[index];
+
+                    const updateSql = `
+                      UPDATE products
+                      SET stock = stock - ?
+                      WHERE id = ? AND stock >= ?
+                    `;
+
+                    connection.query(
+                      updateSql,
+                      [
+                        Number(item.quantity),
+                        Number(item.id),
+                        Number(item.quantity),
+                      ],
+                      (err, updateResult) => {
+                        if (err) {
+                          console.error(
+                            'Stock Update Error:',
+                            err.message
+                          );
+
+                          return rollback(
+                            500,
+                            'Failed to update stock'
+                          );
+                        }
+
+                        if (updateResult.affectedRows !== 1) {
+                          return rollback(
+                            400,
+                            'Product stock is no longer available'
+                          );
+                        }
+
+                        index++;
+                        updateNextProduct();
+                      }
+                    );
+                  };
+
                   updateNextProduct();
                 }
               );
-            };
-
-            updateNextProduct();
-          });
+            }
+          );
         }
       );
     });
   });
 };
+
+// ==========================================
+// Create Paymob Card Payment
+// ==========================================
+
+async function createCardPayment({
+  req,
+  res,
+  orderId,
+  userId,
+  fullName,
+  phone,
+  city,
+  address,
+  totalAmount,
+}) {
+  try {
+    const [firstName, ...lastNameParts] =
+      fullName.trim().split(/\s+/);
+
+    const billingData = {
+      apartment: 'NA',
+      email: req.user.email || 'customer@example.com',
+      floor: 'NA',
+      first_name: firstName,
+      last_name: lastNameParts.join(' ') || firstName,
+      street: address,
+      building: 'NA',
+      phone_number: phone,
+      shipping_method: 'PKG',
+      postal_code: '00000',
+      city,
+      country: 'EG',
+      state: city,
+    };
+
+    const { checkoutUrl, paymobOrderId } =
+      await createPaymobIntention({
+        amount: Math.round(totalAmount * 100),
+        billingData,
+        orderId,
+      });
+
+    if (!/^\d+$/.test(String(paymobOrderId))) {
+      throw new Error('Invalid Paymob order ID.');
+    }
+
+    db.query(
+      `UPDATE orders
+       SET paymob_order_id = ?
+       WHERE id = ?
+       AND user_id = ?
+       AND payment_status = 'pending'`,
+      [String(paymobOrderId), orderId, userId],
+      (updateError, updateResult) => {
+        if (
+          updateError ||
+          updateResult.affectedRows !== 1
+        ) {
+          console.error(
+            'Paymob Order ID Save Error:',
+            updateError?.message ||
+              'Order was not updated.'
+          );
+
+          return res.status(500).json({
+            message:
+              'Could not save payment information.',
+            orderId,
+          });
+        }
+
+        return res.status(201).json({
+          message: 'Payment session created',
+          orderId,
+          userId,
+          totalAmount,
+          paymentStatus: 'pending',
+          checkoutUrl,
+        });
+      }
+    );
+  } catch (error) {
+    console.error(
+      'Paymob Session Error:',
+      error.message
+    );
+
+    db.query(
+      `UPDATE orders
+       SET payment_status = 'failed'
+       WHERE id = ?
+       AND user_id = ?
+       AND payment_status = 'pending'`,
+      [orderId, userId],
+      (updateError) => {
+        if (updateError) {
+          console.error(
+            'Failed to update payment status:',
+            updateError.message
+          );
+        }
+
+        return res.status(502).json({
+          message:
+            'Order created, but payment session could not be created.',
+          orderId,
+        });
+      }
+    );
+  }
+}
 
 // ==========================================
 // Get Orders for Logged-in User
@@ -403,7 +529,10 @@ const getMyOrders = (req, res) => {
 
   db.query(sql, [userId], (err, results) => {
     if (err) {
-      console.error('Get My Orders Error:', err.message);
+      console.error(
+        'Get My Orders Error:',
+        err.message
+      );
 
       return res.status(500).json({
         message: 'Failed to retrieve orders',
@@ -537,7 +666,10 @@ const getOrderStatus = (req, res) => {
 
   db.query(sql, [orderId, userId], (err, results) => {
     if (err) {
-      console.error('Get Order Status Error:', err.message);
+      console.error(
+        'Get Order Status Error:',
+        err.message
+      );
 
       return res.status(500).json({
         message: 'Failed to retrieve order status.',
@@ -626,279 +758,316 @@ function handlePaymobWebhook(req, res) {
     });
   }
 
-  db.beginTransaction((err) => {
-    if (err) {
-      console.error('Webhook Transaction Error:', err.message);
-      return res.status(500).json({
-        message: 'Could not start webhook transaction.',
+  db.getConnection((connectionError, connection) => {
+    if (connectionError) {
+      console.error(
+        'Webhook Database Connection Error:',
+        connectionError.message
+      );
+
+      return res.status(503).json({
+        message: 'Database is temporarily unavailable.',
       });
     }
 
-    let transactionActive = true;
+    connection.beginTransaction((transactionError) => {
+      if (transactionError) {
+        console.error(
+          'Webhook Transaction Error:',
+          transactionError.message
+        );
 
-    const rollbackWebhook = (status, message) => {
-      if (!transactionActive) return;
+        connection.release();
 
-      transactionActive = false;
+        return res.status(500).json({
+          message:
+            'Could not start webhook transaction.',
+        });
+      }
 
-      db.rollback(() => {
-        return res.status(status).json({ message });
-      });
-    };
+      let transactionActive = true;
 
-    const commitWebhook = (message) => {
-      db.commit((commitError) => {
-        if (commitError) {
-          return rollbackWebhook(
-            500,
-            'Could not complete webhook transaction.'
-          );
-        }
+      const rollbackWebhook = (status, message) => {
+        if (!transactionActive) return;
 
         transactionActive = false;
 
-        return res.status(200).json({ message });
-      });
-    };
+        releaseAfterRollback(connection, () => {
+          res.status(status).json({ message });
+        });
+      };
 
-    const orderSql = `
-      SELECT
-        id,
-        total_amount,
-        payment_status,
-        paymob_order_id,
-        paymob_transaction_id
-      FROM orders
-      WHERE paymob_order_id = ?
-      AND payment_method = 'card'
-      FOR UPDATE
-    `;
+      const commitWebhook = (message) => {
+        if (!transactionActive) return;
 
-    db.query(
-      orderSql,
-      [String(paymobOrderId)],
-      (error, results) => {
-        if (error) {
-          console.error('Webhook Order Error:', error.message);
-          return rollbackWebhook(500, 'Database error.');
-        }
+        transactionActive = false;
 
-        if (!results.length) {
-          return rollbackWebhook(
-            404,
-            'Matching order not found.'
-          );
-        }
-
-        const order = results[0];
-
-        const expectedAmount = Math.round(
-          Number(order.total_amount) * 100
+        commitTransaction(
+          connection,
+          () => {
+            res.status(200).json({ message });
+          },
+          () => {
+            res.status(500).json({
+              message:
+                'Could not complete webhook transaction.',
+            });
+          }
         );
+      };
 
-        if (Number(obj.amount_cents) !== expectedAmount) {
-          return rollbackWebhook(
-            400,
-            'Payment amount does not match the order.'
+      const orderSql = `
+        SELECT
+          id,
+          total_amount,
+          payment_status,
+          paymob_order_id,
+          paymob_transaction_id
+        FROM orders
+        WHERE paymob_order_id = ?
+        AND payment_method = 'card'
+        FOR UPDATE
+      `;
+
+      connection.query(
+        orderSql,
+        [String(paymobOrderId)],
+        (error, results) => {
+          if (error) {
+            console.error(
+              'Webhook Order Error:',
+              error.message
+            );
+
+            return rollbackWebhook(
+              500,
+              'Database error.'
+            );
+          }
+
+          if (!results.length) {
+            return rollbackWebhook(
+              404,
+              'Matching order not found.'
+            );
+          }
+
+          const order = results[0];
+
+          const expectedAmount = Math.round(
+            Number(order.total_amount) * 100
           );
-        }
 
-        if (order.payment_status !== 'pending') {
-          return commitWebhook(
-            'Payment notification already processed.'
-          );
-        }
+          if (
+            Number(obj.amount_cents) !== expectedAmount
+          ) {
+            return rollbackWebhook(
+              400,
+              'Payment amount does not match the order.'
+            );
+          }
 
-        if (obj.pending === true) {
-          return commitWebhook(
-            'Payment is still pending.'
-          );
-        }
+          if (order.payment_status !== 'pending') {
+            return commitWebhook(
+              'Payment notification already processed.'
+            );
+          }
 
-        db.query(
-          `SELECT id
-           FROM orders
-           WHERE paymob_transaction_id = ?
-           AND id != ?
-           LIMIT 1`,
-          [String(transactionId), order.id],
-          (transactionError, transactionResults) => {
-            if (transactionError) {
-              console.error(
-                'Transaction Check Error:',
-                transactionError.message
-              );
+          if (obj.pending === true) {
+            return commitWebhook(
+              'Payment is still pending.'
+            );
+          }
 
-              return rollbackWebhook(
-                500,
-                'Could not verify transaction ID.'
-              );
-            }
+          connection.query(
+            `SELECT id
+             FROM orders
+             WHERE paymob_transaction_id = ?
+             AND id != ?
+             LIMIT 1`,
+            [String(transactionId), order.id],
+            (transactionError, transactionResults) => {
+              if (transactionError) {
+                console.error(
+                  'Transaction Check Error:',
+                  transactionError.message
+                );
 
-            if (transactionResults.length > 0) {
-              return rollbackWebhook(
-                409,
-                'This transaction is already linked to another order.'
-              );
-            }
+                return rollbackWebhook(
+                  500,
+                  'Could not verify transaction ID.'
+                );
+              }
 
-            if (
-              obj.success !== true ||
-              obj.error_occured !== false
-            ) {
-              db.query(
-                `UPDATE orders
-                 SET payment_status = 'failed',
-                     paymob_transaction_id = ?
-                 WHERE id = ?
-                 AND payment_status = 'pending'`,
-                [String(transactionId), order.id],
-                (updateError, updateResult) => {
-                  if (updateError) {
+              if (transactionResults.length > 0) {
+                return rollbackWebhook(
+                  409,
+                  'This transaction is already linked to another order.'
+                );
+              }
+
+              if (
+                obj.success !== true ||
+                obj.error_occured !== false
+              ) {
+                connection.query(
+                  `UPDATE orders
+                   SET payment_status = 'failed',
+                       paymob_transaction_id = ?
+                   WHERE id = ?
+                   AND payment_status = 'pending'`,
+                  [String(transactionId), order.id],
+                  (updateError, updateResult) => {
+                    if (updateError) {
+                      console.error(
+                        'Failed Payment Update Error:',
+                        updateError.message
+                      );
+
+                      return rollbackWebhook(
+                        500,
+                        'Could not update payment status.'
+                      );
+                    }
+
+                    if (updateResult.affectedRows !== 1) {
+                      return rollbackWebhook(
+                        409,
+                        'Order status could not be updated.'
+                      );
+                    }
+
+                    return commitWebhook(
+                      'Failed payment recorded.'
+                    );
+                  }
+                );
+
+                return;
+              }
+
+              connection.query(
+                `SELECT product_id, quantity
+                 FROM order_items
+                 WHERE order_id = ?`,
+                [order.id],
+                (itemsError, orderItems) => {
+                  if (itemsError) {
                     console.error(
-                      'Failed Payment Update Error:',
-                      updateError.message
+                      'Order Items Error:',
+                      itemsError.message
                     );
 
                     return rollbackWebhook(
                       500,
-                      'Could not update payment status.'
+                      'Could not retrieve order items.'
                     );
                   }
 
-                  if (updateResult.affectedRows !== 1) {
+                  if (!orderItems.length) {
                     return rollbackWebhook(
-                      409,
-                      'Order status could not be updated.'
+                      400,
+                      'Order has no items.'
                     );
                   }
 
-                  return commitWebhook(
-                    'Failed payment recorded.'
-                  );
-                }
-              );
+                  let index = 0;
 
-              return;
-            }
+                  const updateNextProduct = () => {
+                    if (index >= orderItems.length) {
+                      connection.query(
+                        `UPDATE orders
+                         SET payment_status = 'paid',
+                             order_status = 'Processing',
+                             paymob_transaction_id = ?
+                         WHERE id = ?
+                         AND payment_status = 'pending'`,
+                        [
+                          String(transactionId),
+                          order.id,
+                        ],
+                        (updateError, updateResult) => {
+                          if (updateError) {
+                            console.error(
+                              'Order Status Update Error:',
+                              updateError.message
+                            );
 
-            db.query(
-              `SELECT product_id, quantity
-               FROM order_items
-               WHERE order_id = ?`,
-              [order.id],
-              (itemsError, orderItems) => {
-                if (itemsError) {
-                  console.error(
-                    'Order Items Error:',
-                    itemsError.message
-                  );
+                            return rollbackWebhook(
+                              500,
+                              'Could not update order status.'
+                            );
+                          }
 
-                  return rollbackWebhook(
-                    500,
-                    'Could not retrieve order items.'
-                  );
-                }
+                          if (
+                            updateResult.affectedRows !== 1
+                          ) {
+                            return rollbackWebhook(
+                              409,
+                              'Order status could not be updated.'
+                            );
+                          }
 
-                if (!orderItems.length) {
-                  return rollbackWebhook(
-                    400,
-                    'Order has no items.'
-                  );
-                }
+                          return commitWebhook(
+                            'Payment confirmed successfully.'
+                          );
+                        }
+                      );
 
-                let index = 0;
+                      return;
+                    }
 
-                const updateNextProduct = () => {
-                  if (index >= orderItems.length) {
-                    db.query(
-                      `UPDATE orders
-                       SET payment_status = 'paid',
-                           order_status = 'Processing',
-                           paymob_transaction_id = ?
-                       WHERE id = ?
-                       AND payment_status = 'pending'`,
+                    const item = orderItems[index];
+
+                    const stockSql = `
+                      UPDATE products
+                      SET stock = stock - ?
+                      WHERE id = ? AND stock >= ?
+                    `;
+
+                    connection.query(
+                      stockSql,
                       [
-                        String(transactionId),
-                        order.id,
+                        Number(item.quantity),
+                        Number(item.product_id),
+                        Number(item.quantity),
                       ],
-                      (updateError, updateResult) => {
-                        if (updateError) {
+                      (stockError, stockResult) => {
+                        if (stockError) {
                           console.error(
-                            'Order Status Update Error:',
-                            updateError.message
+                            'Stock Update Error:',
+                            stockError.message
                           );
 
                           return rollbackWebhook(
                             500,
-                            'Could not update order status.'
+                            'Could not update product stock.'
                           );
                         }
 
-                        if (updateResult.affectedRows !== 1) {
+                        if (
+                          stockResult.affectedRows !== 1
+                        ) {
                           return rollbackWebhook(
                             409,
-                            'Order status could not be updated.'
+                            'Insufficient stock to complete this paid order. Manual review is required.'
                           );
                         }
 
-                        return commitWebhook(
-                          'Payment confirmed successfully.'
-                        );
+                        index++;
+                        updateNextProduct();
                       }
                     );
+                  };
 
-                    return;
-                  }
-
-                  const item = orderItems[index];
-
-                  const stockSql = `
-                    UPDATE products
-                    SET stock = stock - ?
-                    WHERE id = ? AND stock >= ?
-                  `;
-
-                  db.query(
-                    stockSql,
-                    [
-                      Number(item.quantity),
-                      Number(item.product_id),
-                      Number(item.quantity),
-                    ],
-                    (stockError, stockResult) => {
-                      if (stockError) {
-                        console.error(
-                          'Stock Update Error:',
-                          stockError.message
-                        );
-
-                        return rollbackWebhook(
-                          500,
-                          'Could not update product stock.'
-                        );
-                      }
-
-                      if (stockResult.affectedRows !== 1) {
-                        return rollbackWebhook(
-                          409,
-                          'Insufficient stock to complete this paid order. Manual review is required.'
-                        );
-                      }
-
-                      index++;
-                      updateNextProduct();
-                    }
-                  );
-                };
-
-                updateNextProduct();
-              }
-            );
-          }
-        );
-      }
-    );
+                  updateNextProduct();
+                }
+              );
+            }
+          );
+        }
+      );
+    });
   });
 }
 
