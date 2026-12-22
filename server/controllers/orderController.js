@@ -63,6 +63,7 @@ const createOrder = (req, res) => {
 
   db.beginTransaction((err) => {
     if (err) {
+      console.error('Transaction Error:', err.message);
       return res.status(500).json({
         message: 'Failed to start transaction',
       });
@@ -89,6 +90,7 @@ const createOrder = (req, res) => {
 
     db.query(productSql, [productIds], (err, products) => {
       if (err) {
+        console.error('Product Check Error:', err.message);
         return rollback(500, 'Failed to check products');
       }
 
@@ -161,6 +163,7 @@ const createOrder = (req, res) => {
         ],
         (err, result) => {
           if (err) {
+            console.error('Create Order Error:', err.message);
             return rollback(500, 'Failed to create order');
           }
 
@@ -186,6 +189,7 @@ const createOrder = (req, res) => {
 
           db.query(itemsSql, [orderItems], (err) => {
             if (err) {
+              console.error('Order Items Error:', err.message);
               return rollback(
                 500,
                 'Failed to save order items'
@@ -195,6 +199,7 @@ const createOrder = (req, res) => {
             const finishOrder = () => {
               db.commit((err) => {
                 if (err) {
+                  console.error('Commit Error:', err.message);
                   return rollback(
                     500,
                     'Failed to complete order'
@@ -239,10 +244,7 @@ const createOrder = (req, res) => {
                   orderId,
                 })
                   .then(({ checkoutUrl, paymobOrderId }) => {
-                    const validPaymobOrderId =
-                      /^\d+$/.test(String(paymobOrderId));
-
-                    if (!validPaymobOrderId) {
+                    if (!/^\d+$/.test(String(paymobOrderId))) {
                       throw new Error(
                         'Invalid Paymob order ID.'
                       );
@@ -341,6 +343,7 @@ const createOrder = (req, res) => {
                 ],
                 (err, updateResult) => {
                   if (err) {
+                    console.error('Stock Update Error:', err.message);
                     return rollback(
                       500,
                       'Failed to update stock'
@@ -367,7 +370,6 @@ const createOrder = (req, res) => {
     });
   });
 };
-
 
 // ==========================================
 // Get Orders for Logged-in User
@@ -444,13 +446,12 @@ const getMyOrders = (req, res) => {
   });
 };
 
-
 // ==========================================
 // Verify Paymob Transaction HMAC
 // ==========================================
 
 function verifyPaymobHmac(obj, receivedHmac) {
-  const secret = process.env.PAYMOB_HMAC_SECRET;
+  const secret = process.env.PAYMOB_HMAC_SECRET?.trim();
 
   if (!secret || !receivedHmac || !obj) {
     return false;
@@ -494,7 +495,7 @@ function verifyPaymobHmac(obj, receivedHmac) {
     .update(message)
     .digest('hex');
 
-  const received = String(receivedHmac);
+  const received = String(receivedHmac).trim();
 
   if (!/^[a-f0-9]{128}$/i.test(received)) {
     return false;
@@ -571,7 +572,10 @@ const getOrderStatus = (req, res) => {
 
 function handlePaymobWebhook(req, res) {
   const obj = req.body?.obj;
-  const hmac = req.query.hmac;
+
+  const hmac =
+    req.query?.hmac ||
+    req.body?.hmac;
 
   if (!verifyPaymobHmac(obj, hmac)) {
     return res.status(401).json({
@@ -624,6 +628,7 @@ function handlePaymobWebhook(req, res) {
 
   db.beginTransaction((err) => {
     if (err) {
+      console.error('Webhook Transaction Error:', err.message);
       return res.status(500).json({
         message: 'Could not start webhook transaction.',
       });
@@ -674,7 +679,7 @@ function handlePaymobWebhook(req, res) {
       [String(paymobOrderId)],
       (error, results) => {
         if (error) {
-          console.error(error);
+          console.error('Webhook Order Error:', error.message);
           return rollbackWebhook(500, 'Database error.');
         }
 
@@ -698,21 +703,18 @@ function handlePaymobWebhook(req, res) {
           );
         }
 
-        // Ignore already processed orders
         if (order.payment_status !== 'pending') {
           return commitWebhook(
             'Payment notification already processed.'
           );
         }
 
-        // Ignore notifications that are not final yet
         if (obj.pending === true) {
           return commitWebhook(
             'Payment is still pending.'
           );
         }
 
-        // Check if this transaction ID belongs to another order
         db.query(
           `SELECT id
            FROM orders
@@ -722,7 +724,10 @@ function handlePaymobWebhook(req, res) {
           [String(transactionId), order.id],
           (transactionError, transactionResults) => {
             if (transactionError) {
-              console.error(transactionError);
+              console.error(
+                'Transaction Check Error:',
+                transactionError.message
+              );
 
               return rollbackWebhook(
                 500,
@@ -737,7 +742,6 @@ function handlePaymobWebhook(req, res) {
               );
             }
 
-            // Handle unsuccessful payment
             if (
               obj.success !== true ||
               obj.error_occured !== false
@@ -751,7 +755,10 @@ function handlePaymobWebhook(req, res) {
                 [String(transactionId), order.id],
                 (updateError, updateResult) => {
                   if (updateError) {
-                    console.error(updateError);
+                    console.error(
+                      'Failed Payment Update Error:',
+                      updateError.message
+                    );
 
                     return rollbackWebhook(
                       500,
@@ -775,7 +782,6 @@ function handlePaymobWebhook(req, res) {
               return;
             }
 
-            // Successful payment: retrieve order items
             db.query(
               `SELECT product_id, quantity
                FROM order_items
@@ -783,7 +789,10 @@ function handlePaymobWebhook(req, res) {
               [order.id],
               (itemsError, orderItems) => {
                 if (itemsError) {
-                  console.error(itemsError);
+                  console.error(
+                    'Order Items Error:',
+                    itemsError.message
+                  );
 
                   return rollbackWebhook(
                     500,
@@ -815,7 +824,10 @@ function handlePaymobWebhook(req, res) {
                       ],
                       (updateError, updateResult) => {
                         if (updateError) {
-                          console.error(updateError);
+                          console.error(
+                            'Order Status Update Error:',
+                            updateError.message
+                          );
 
                           return rollbackWebhook(
                             500,
@@ -856,7 +868,10 @@ function handlePaymobWebhook(req, res) {
                     ],
                     (stockError, stockResult) => {
                       if (stockError) {
-                        console.error(stockError);
+                        console.error(
+                          'Stock Update Error:',
+                          stockError.message
+                        );
 
                         return rollbackWebhook(
                           500,
@@ -886,7 +901,6 @@ function handlePaymobWebhook(req, res) {
     );
   });
 }
-
 
 // ==========================================
 // Export Controllers
