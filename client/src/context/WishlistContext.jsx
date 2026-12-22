@@ -12,13 +12,7 @@ export function WishlistProvider({ children }) {
 
   // Get Wishlist From Database
   useEffect(() => {
-    if (loading) return;
-
-    if (!isAuthenticated) {
-      setWishlistItems([]);
-      setLoadingWishlist(false);
-      return;
-    }
+    if (loading || !isAuthenticated) return;
 
     let isActive = true;
 
@@ -49,6 +43,9 @@ export function WishlistProvider({ children }) {
       isActive = false;
     };
   }, [isAuthenticated, loading]);
+
+  // Hide Wishlist When User Logs Out
+  const visibleWishlistItems = isAuthenticated ? wishlistItems : [];
 
   // Add Product To Wishlist
   const addToWishlist = async (product) => {
@@ -106,7 +103,7 @@ export function WishlistProvider({ children }) {
 
   // Check If Product Is In Wishlist
   const isInWishlist = (productId) => {
-    return wishlistItems.some(
+    return visibleWishlistItems.some(
       (item) => Number(item.id) === Number(productId)
     );
   };
@@ -114,11 +111,11 @@ export function WishlistProvider({ children }) {
   return (
     <WishlistContext.Provider
       value={{
-        wishlistItems,
+        wishlistItems: visibleWishlistItems,
         addToWishlist,
         removeFromWishlist,
         isInWishlist,
-        loadingWishlist,
+        loadingWishlist: isAuthenticated ? loadingWishlist : false,
       }}
     >
       {children}
