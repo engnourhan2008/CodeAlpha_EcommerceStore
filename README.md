@@ -1,39 +1,39 @@
 # LUXORA | Luxury E-Commerce Store
 
-A modern full-stack e-commerce web application designed to provide a smooth and elegant online shopping experience. LUXORA allows customers to explore products, manage their shopping carts and wishlists, place orders, and complete online payments.
+A full-stack, multi-category e-commerce web application built to deliver a smooth and elegant online shopping experience.
+
+**Live Demo:** https://codealphaecommercestore-ten.vercel.app/  
+**GitHub Repository:** https://github.com/engnourhan2008/CodeAlpha_EcommerceStore
+
+---
 
 ## Overview
 
-LUXORA is a multi-category online store featuring a clean user interface, secure authentication, product management, and an integrated payment system using Paymob.
+LUXORA is a luxury-inspired online shopping platform developed as part of the CodeAlpha Full Stack Development Internship.
 
-The project was developed as part of the **CodeAlpha Full Stack Development Internship**.
+The application allows customers to browse products, search by category, manage shopping carts and wishlists, place orders, and test online payments.
 
 ## Features
 
-### Customer Features
-- User registration and login.
+### Customer Experience
+- User registration and authentication.
 - Browse products across multiple categories.
-- Search and explore products.
-- View detailed product information.
-- Add and remove products from the shopping cart.
-- Manage personal wishlists.
-- Checkout using Cash on Delivery or Credit Card.
-- Online payment integration with Paymob.
-- View order history and payment status.
+- Product search and details.
+- Shopping cart management.
+- Personal wishlist.
+- Checkout and order placement.
+- Cash on Delivery.
+- Paymob card payment integration (Sandbox).
+- Order history and payment status.
 
-### Admin Features
-- Admin dashboard.
-- Add new products.
-- Update existing products.
-- Delete products.
-- Manage product information and stock.
-
-### Payment Features
-- Paymob payment integration.
-- Secure payment notification handling through webhooks.
+### Payment Integration
+- Paymob payment gateway integration.
+- Backend payment notification handling.
 - Payment status verification.
 - Order status updates after successful payment.
-- Stock management after successful transactions.
+- Stock management.
+
+**Note:** Online payments are configured for Sandbox testing, not live financial transactions.
 
 ## Technologies Used
 
@@ -54,10 +54,11 @@ The project was developed as part of the **CodeAlpha Full Stack Development Inte
 - MySQL2
 - JWT Authentication
 - bcryptjs
-- dotenv
 
-### Payment Gateway
-- Paymob Payment Integration
+### Deployment & Services
+- Vercel
+- Layerbase MariaDB
+- Paymob Sandbox
 
 ## Project Structure
 
@@ -71,7 +72,6 @@ CodeAlpha_EcommerceStore/
 │       ├── context/
 │       ├── data/
 │       ├── pages/
-│       │   └── admin/
 │       └── services/
 │
 ├── server/
@@ -81,16 +81,17 @@ CodeAlpha_EcommerceStore/
 │   ├── routes/
 │   └── services/
 │
+├── database/
 ├── postman/
-│   └── collections/
-│
+├── .gitignore
 ├── package.json
+├── vercel.json
 └── README.md
 ```
 
 ## Installation & Setup
 
-### 1. Clone the Repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/engnourhan2008/CodeAlpha_EcommerceStore.git
@@ -98,22 +99,16 @@ git clone https://github.com/engnourhan2008/CodeAlpha_EcommerceStore.git
 cd CodeAlpha_EcommerceStore
 ```
 
-### 2. Install Dependencies
+### 2. Install dependencies
 
-Install the root dependencies:
-
-```bash
-npm install
-```
-
-Install frontend dependencies:
+Frontend:
 
 ```bash
 cd client
 npm install
 ```
 
-Install backend dependencies:
+Backend:
 
 ```bash
 cd ../server
@@ -122,10 +117,10 @@ npm install
 
 ### 3. Database Configuration
 
-- Install and run MySQL.
+- Install MySQL or configure a compatible MariaDB database.
 - Create a database named `luxora_db`.
-- Configure the database tables required by the backend.
-- Update the database connection settings in the server environment file.
+- Import the database schema.
+- Configure the database connection through environment variables.
 
 ### 4. Environment Variables
 
@@ -141,28 +136,30 @@ DB_USER=your_database_username
 DB_PASSWORD=your_database_password
 DB_NAME=luxora_db
 
-JWT_SECRET=your_jwt_secret
+JWT_SECRET=your_private_jwt_secret
 
+PAYMOB_BASE_URL=https://accept.paymob.com
 PAYMOB_SECRET_KEY=your_paymob_secret_key
 PAYMOB_PUBLIC_KEY=your_paymob_public_key
 PAYMOB_HMAC_SECRET=your_paymob_hmac_secret
 PAYMOB_INTEGRATION_ID=your_paymob_integration_id
 
-PAYMOB_NOTIFICATION_URL=your_https_webhook_url
-PAYMOB_REDIRECTION_URL=http://localhost:5173/payment-result
+PAYMOB_NOTIFICATION_URL=your_webhook_url
+PAYMOB_REDIRECTION_URL=your_frontend_payment_result_url
 ```
 
-**Important:** Replace the example values with your own credentials. Never upload real API keys, passwords, or environment files to GitHub.
+If using a hosted database, configure `DATABASE_URL` according to the backend database configuration.
+
+**Security:** Never commit `.env` files, passwords, JWT secrets, or payment credentials to GitHub.
 
 ### 5. Run the Backend
 
-Open a terminal inside the `server` directory:
-
 ```bash
+cd server
 npm run dev
 ```
 
-The backend runs at:
+Backend default address:
 
 ```text
 http://localhost:5000
@@ -170,13 +167,14 @@ http://localhost:5000
 
 ### 6. Run the Frontend
 
-Open another terminal inside the `client` directory:
+Open another terminal:
 
 ```bash
+cd client
 npm run dev
 ```
 
-Vite will display the local development URL, usually:
+Vite default address:
 
 ```text
 http://localhost:5173
@@ -186,30 +184,22 @@ http://localhost:5173
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/products` | Get all products |
-| GET | `/api/products/:id` | Get product details |
+| GET | `/api/products` | Retrieve products |
+| GET | `/api/products/:id` | Retrieve product details |
+| POST | `/api/auth/register` | Register a customer |
+| POST | `/api/auth/login` | Authenticate a customer |
 | POST | `/api/orders` | Create an order |
-| GET | `/api/orders/my-orders` | Get customer orders |
-| GET | `/api/orders/:id/status` | Check payment status |
-| POST | `/api/orders/paymob/webhook` | Handle Paymob notifications |
+| GET | `/api/orders/my-orders` | Retrieve customer orders |
+| GET | `/api/orders/:id/status` | Check order payment status |
+| POST | `/api/orders/paymob/webhook` | Process payment notifications |
 
-Additional authentication, wishlist, and product management endpoints are also available.
-
-## Payment Testing
-
-LUXORA supports:
-- Cash on Delivery.
-- Credit Card payments through Paymob.
-
-For development and testing, use Paymob Sandbox and its official test credentials.
-
-Successful card payments are verified through the backend webhook before the order payment status is updated.
+Additional wishlist and product-management endpoints are available in the backend routes.
 
 ## Testing
 
-The project includes Postman API collections and API testing screenshots.
+The project includes a Postman API collection.
 
-Frontend checks can be run using:
+Frontend quality checks:
 
 ```bash
 cd client
@@ -219,22 +209,20 @@ npm run build
 
 ## Future Improvements
 
+- Enhanced admin dashboard and management tools.
+- Advanced product filtering and sorting.
 - Product reviews and ratings.
-- Advanced filtering and sorting.
 - Improved order tracking.
 - Additional payment options.
-- Enhanced analytics and reporting.
+- Analytics and reporting.
 
 ## Author
 
-**Nourhan Mahmoud**
-
+**Nourhan Mahmoud**  
 Full Stack Development Learner
 
-GitHub: [@engnourhan2008](https://github.com/engnourhan2008)
-
-Project Repository: [CodeAlpha_EcommerceStore](https://github.com/engnourhan2008/CodeAlpha_EcommerceStore)
+GitHub: https://github.com/engnourhan2008
 
 ---
 
-*LUXORA — Discover Elegance. Experience Luxury.*
+**LUXORA — Discover Elegance. Experience Luxury.**
